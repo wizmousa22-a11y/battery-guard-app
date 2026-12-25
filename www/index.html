@@ -59,8 +59,13 @@
       cursor: pointer;
     }
 
+    .history-bar {
+      transition: height 0.35s ease, background-color 0.25s ease;
+    }
+
     @media (prefers-reduced-motion: reduce) {
       .pulse-dot, .ring-charging { animation: none; }
+      .history-bar { transition: none; }
     }
   </style>
 </head>
@@ -79,7 +84,7 @@
         </div>
         <div>
           <h1 class="text-xl sm:text-2xl font-bold tracking-tight">حارس البطارية الذكي</h1>
-          <p class="text-xs sm:text-sm text-[var(--muted-foreground)]">كشف حالة البطارية، تفاصيل الشحن، وتنبيه ذكي لإيقاف الشحن عند النسبة المثالية.</p>
+          <p class="text-xs sm:text-sm text-[var(--muted-foreground)]">كشف حالة البطارية، سرعة الشحن، سجل النسبة، وتنبيهات ذكية لحماية البطارية.</p>
         </div>
       </div>
 
@@ -89,7 +94,7 @@
       </div>
     </header>
 
-    <!-- Alert Banner (shown when limit reached or low battery) -->
+    <!-- Alert Banner -->
     <div id="smartAlertBanner" class="hidden rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-3 min-w-0">
         <span class="w-2.5 h-2.5 rounded-full shrink-0 pulse-dot bg-current"></span>
@@ -110,7 +115,6 @@
           <div class="relative w-56 h-56 sm:w-64 sm:h-64 flex items-center justify-center">
             <svg class="w-full h-full -rotate-90" viewBox="0 0 220 220" aria-hidden="true">
               <circle cx="110" cy="110" r="96" fill="none" stroke="var(--card-border)" stroke-width="12"></circle>
-              <!-- Target limit marker tick computed in JS -->
               <circle
                 id="batteryRing"
                 cx="110" cy="110" r="96"
@@ -132,17 +136,19 @@
             </div>
           </div>
 
-          <!-- Simulation toggle bar (helpful on desktop/Safari/when user wants to test alerts) -->
           <div class="flex flex-wrap items-center justify-center gap-2 text-xs">
             <button id="toggleSimBtn" type="button" class="focus-ring px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:opacity-85">
               تفعيل المحاكاة للاختبار
             </button>
             <button id="soundTestBtn" type="button" class="focus-ring px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
-              اختبار صوت التنبيه
+              اختبار الصوت
+            </button>
+            <button id="notifPermBtn" type="button" class="focus-ring px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
+              تفعيل إشعارات المتصفح
             </button>
           </div>
 
-          <!-- Simulation Controls (hidden unless sim mode) -->
+          <!-- Simulation Controls -->
           <div id="simControls" class="hidden w-full max-w-xs rounded-xl p-3 bg-[var(--background)] border border-[var(--card-border)] space-y-2.5 text-xs">
             <div class="flex items-center justify-between">
               <span class="text-[var(--muted-foreground)]">نسبة البطارية (محاكاة):</span>
@@ -186,7 +192,7 @@
               <span id="maxLimitVal" dir="ltr" class="font-bold tabular-nums text-[var(--primary)]">80%</span>
             </div>
             <input id="maxLimitSlider" type="range" min="50" max="100" step="1" value="80" class="w-full" />
-            <p class="text-xs text-[var(--muted-foreground)]">عند الوصول إلى هذه النسبة أثناء الشحن سيصدر تنبيه صوتي ومرئي فوراً لفصل الشاحن.</p>
+            <p class="text-xs text-[var(--muted-foreground)]">عند الوصول إلى هذه النسبة أثناء الشحن سيصدر تنبيه صوتي ومرئي وإشعار متصفح لفصل الشاحن.</p>
           </div>
 
           <!-- Low Battery Alert Slider -->
@@ -208,6 +214,10 @@
               <input id="smartGuardToggle" type="checkbox" checked class="w-4 h-4 accent-[var(--primary)]" />
               <span>تفعيل الحماية الذكية</span>
             </label>
+            <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+              <input id="ecoModeToggle" type="checkbox" class="w-4 h-4 accent-[var(--primary)]" />
+              <span>توصيات توفير الطاقة</span>
+            </label>
           </div>
         </div>
       </div>
@@ -228,9 +238,9 @@
       </div>
 
       <div class="soft-card rounded-2xl p-4 space-y-1">
-        <div class="text-xs text-[var(--muted-foreground)]">تقدير عمر البطارية</div>
-        <div id="detailHealth" class="text-base font-bold text-[var(--success)]">ممتاز</div>
-        <div id="detailHealthSub" class="text-xs text-[var(--muted-foreground)]">النطاق الآمن 20–80%</div>
+        <div class="text-xs text-[var(--muted-foreground)]">سرعة الشحن المقدّرة</div>
+        <div id="detailSpeed" class="text-base font-bold text-[var(--primary)]">تفريغ</div>
+        <div id="detailSpeedSub" class="text-xs text-[var(--muted-foreground)] tabular-nums" dir="ltr">0W</div>
       </div>
 
       <div class="soft-card rounded-2xl p-4 space-y-1">
@@ -240,42 +250,52 @@
       </div>
     </section>
 
-    <!-- Smart Advice + Important Technical Note -->
+    <!-- Live Battery Level History Chart -->
+    <section class="soft-card rounded-2xl p-5 space-y-4" aria-label="مخطط نسبة البطارية">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm font-bold">سجل تغيّر نسبة البطارية</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">يُسجّل آخر 16 قراءة تلقائياً لتتابع سرعة الشحن والاستهلاك.</p>
+        </div>
+        <button id="clearHistoryBtn" type="button" class="focus-ring text-xs text-[var(--muted-foreground)] hover:text-[var(--error)]">مسح المخطط</button>
+      </div>
+      <div id="historyChart" class="grid grid-cols-8 sm:grid-cols-16 gap-1.5 items-end h-28 pt-4" style="grid-template-columns: repeat(16, minmax(0, 1fr));"></div>
+    </section>
+
+    <!-- Smart Advice (Adaptive) + Technical Note -->
     <section class="grid grid-cols-1 md:grid-cols-2 gap-4">
       <div class="soft-card rounded-2xl p-5 space-y-3">
-        <h2 class="text-sm font-bold">نصائح ذكية للحفاظ على البطارية</h2>
-        <ul class="space-y-2 text-xs text-[var(--muted-foreground)] leading-relaxed">
-          <li class="flex items-start gap-2">
-            <span class="text-[var(--success)] font-bold">•</span>
-            <span>حافظ على الشحن بين <strong class="text-[var(--foreground)]">20% و 80%</strong> في الاستخدام اليومي لتقليل عدد دورات الاستهلاك الكاملة.</span>
-          </li>
-          <li class="flex items-start gap-2">
-            <span class="text-[var(--success)] font-bold">•</span>
-            <span>تجنب الشحن أثناء استخدام الألعاب أو التطبيقات الثقيلة حتى لا ترتفع حرارة البطارية فوق 40°C.</span>
-          </li>
-          <li class="flex items-start gap-2">
-            <span class="text-[var(--success)] font-bold">•</span>
-            <span>إيقاف الشحن عند 80% قد يطيل العمر الافتراضي للبطارية بما يصل إلى الضعف مقارنة بالشحن المستمر إلى 100%.</span>
-          </li>
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-sm font-bold">توصية ذكية لحالتك الآن</h2>
+          <span id="detailHealthBadge" class="px-2.5 py-0.5 rounded-full text-xs font-semibold tone-success-bg">نطاق مثالي</span>
+        </div>
+        <p id="adaptiveTip" class="text-xs text-[var(--foreground)] leading-relaxed font-medium"></p>
+        <ul id="ecoTipsList" class="hidden space-y-1.5 text-xs text-[var(--muted-foreground)] leading-relaxed pt-2 border-t border-[var(--card-border)]">
+          <li>• خفّض سطوع الشاشة إلى 40–50% لتقليل استهلاك الطاقة.</li>
+          <li>• أغلق التطبيقات التي تعمل في الخلفية والبلوتوث عند عدم الحاجة.</li>
+          <li>• تجنّب الألعاب الثقيلة أثناء الشحن لحماية البطارية من الحرارة الزائدة.</li>
         </ul>
       </div>
 
       <div class="soft-card rounded-2xl p-5 space-y-3">
-        <h2 class="text-sm font-bold">ملاحظة تقنية مهمة حول «إيقاف الشحن»</h2>
+        <h2 class="text-sm font-bold">ملاحظة تقنية حول «إيقاف الشحن»</h2>
         <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
-          المتصفحات والتطبيقات العادية لا تملك صلاحية قطع التيار الكهربائي عن البطارية برمجياً لحماية نظام الجهاز. لذلك يقوم هذا التطبيق بـ <strong class="text-[var(--foreground)]">كشف النسبة لحظياً وإطلاق تنبيه صوتي ومرئي قوي</strong> فور الوصول للحد المحدد.
+          المتصفحات والتطبيقات العادية لا تملك صلاحية قطع التيار الكهربائي عن البطارية برمجياً لحماية نظام الجهاز. لذلك يقوم هذا الموقع بـ <strong class="text-[var(--foreground)]">كشف النسبة لحظياً وإطلاق تنبيه صوتي ومرئي وإشعار</strong> فور الوصول للحد المحدد.
         </p>
         <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
-          لقطع الشحن تلقائياً على مستوى العتاد: يمكنك تفعيل <strong>Protect Battery (80%/85%)</strong> في إعدادات سامسونج/أندرويد الحديث، أو <strong>Optimized Battery Charging</strong> في آيفون، أو <strong>الحد من الشحن في إعدادات اللابتوب (BIOS/UEFI)</strong>.
+          لقطع الشحن تلقائياً على مستوى العتاد: فعّل <strong>Protect Battery (80%/85%)</strong> في أندرويد/سامسونج، أو <strong>Optimized Battery Charging</strong> في آيفون، أو حد الشحن في إعدادات اللابتوب (`BIOS/UEFI`).
         </p>
       </div>
     </section>
 
     <!-- Event Log -->
     <section class="soft-card rounded-2xl p-5 space-y-3">
-      <div class="flex items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)]">
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)]">
         <h2 class="text-sm font-bold">سجل أحداث الشحن والتنبيهات</h2>
-        <button id="clearLogBtn" type="button" class="focus-ring text-xs text-[var(--muted-foreground)] hover:text-[var(--error)]">مسح السجل</button>
+        <div class="flex items-center gap-3">
+          <button id="exportCsvBtn" type="button" class="focus-ring text-xs text-[var(--primary)] hover:underline">تصدير CSV</button>
+          <button id="clearLogBtn" type="button" class="focus-ring text-xs text-[var(--muted-foreground)] hover:text-[var(--error)]">مسح السجل</button>
+        </div>
       </div>
       <div id="eventLog" class="divide-y divide-[var(--card-border)] text-xs"></div>
     </section>
@@ -283,9 +303,10 @@
 
   <script>
     (function () {
-      const STORAGE_SETTINGS = 'battery_guard_settings_v1';
+      const STORAGE_SETTINGS = 'battery_guard_settings_v2';
       const STORAGE_LOG = 'battery_guard_log_v1';
-      const RING_CIRC = 2 * Math.PI * 96; // 603.19
+      const STORAGE_HISTORY = 'battery_guard_history_v1';
+      const RING_CIRC = 2 * Math.PI * 96;
 
       function readJSON(k, fb) {
         try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : fb; } catch (e) { return fb; }
@@ -298,16 +319,21 @@
         maxLimit: 80,
         minLimit: 20,
         soundEnabled: true,
-        guardEnabled: true
+        guardEnabled: true,
+        ecoMode: false
       }, readJSON(STORAGE_SETTINGS, {}));
 
       let logs = readJSON(STORAGE_LOG, []);
       if (!Array.isArray(logs)) logs = [];
 
+      let history = readJSON(STORAGE_HISTORY, []);
+      if (!Array.isArray(history)) history = [];
+
       let batteryObj = null;
       let simMode = false;
       let simTimer = null;
       let lastAlertKey = '';
+      let lastHistoryPct = -1;
       let state = {
         level: 0.72,
         charging: false,
@@ -330,6 +356,7 @@
         targetHint: document.getElementById('targetHint'),
         toggleSimBtn: document.getElementById('toggleSimBtn'),
         soundTestBtn: document.getElementById('soundTestBtn'),
+        notifPermBtn: document.getElementById('notifPermBtn'),
         simControls: document.getElementById('simControls'),
         simLevelLabel: document.getElementById('simLevelLabel'),
         simLevelSlider: document.getElementById('simLevelSlider'),
@@ -341,15 +368,21 @@
         minLimitVal: document.getElementById('minLimitVal'),
         soundAlertToggle: document.getElementById('soundAlertToggle'),
         smartGuardToggle: document.getElementById('smartGuardToggle'),
+        ecoModeToggle: document.getElementById('ecoModeToggle'),
         detailState: document.getElementById('detailState'),
         detailStateSub: document.getElementById('detailStateSub'),
         detailTime: document.getElementById('detailTime'),
         detailTimeSub: document.getElementById('detailTimeSub'),
-        detailHealth: document.getElementById('detailHealth'),
-        detailHealthSub: document.getElementById('detailHealthSub'),
+        detailSpeed: document.getElementById('detailSpeed'),
+        detailSpeedSub: document.getElementById('detailSpeedSub'),
         detailVoltTemp: document.getElementById('detailVoltTemp'),
-        detailVoltTempSub: document.getElementById('detailVoltTempSub'),
+        detailHealthBadge: document.getElementById('detailHealthBadge'),
+        adaptiveTip: document.getElementById('adaptiveTip'),
+        ecoTipsList: document.getElementById('ecoTipsList'),
+        historyChart: document.getElementById('historyChart'),
+        clearHistoryBtn: document.getElementById('clearHistoryBtn'),
         eventLog: document.getElementById('eventLog'),
+        exportCsvBtn: document.getElementById('exportCsvBtn'),
         clearLogBtn: document.getElementById('clearLogBtn')
       };
 
@@ -375,16 +408,87 @@
         } catch (e) {}
       }
 
+      function sendBrowserNotification(title, body) {
+        if ('Notification' in window && Notification.permission === 'granted') {
+          try {
+            new Notification(title, { body });
+          } catch (e) {}
+        }
+      }
+
+      function updateNotifBtn() {
+        if (!('Notification' in window)) {
+          el.notifPermBtn.textContent = 'الإشعارات غير مدعومة';
+          el.notifPermBtn.disabled = true;
+          return;
+        }
+        if (Notification.permission === 'granted') {
+          el.notifPermBtn.textContent = 'الإشعارات مفعّلة ✓';
+          el.notifPermBtn.className = 'focus-ring px-3 py-1.5 rounded-lg tone-success-bg font-medium';
+        } else if (Notification.permission === 'denied') {
+          el.notifPermBtn.textContent = 'الإشعارات مرفوضة';
+        } else {
+          el.notifPermBtn.textContent = 'تفعيل إشعارات المتصفح';
+        }
+      }
+
+      function recordHistory(pct, charging) {
+        if (pct === lastHistoryPct && history.length > 0) return;
+        lastHistoryPct = pct;
+        const now = new Date();
+        const label = now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+        history.push({ pct, charging, label });
+        if (history.length > 16) history = history.slice(history.length - 16);
+        writeJSON(STORAGE_HISTORY, history);
+        renderHistory();
+      }
+
+      function renderHistory() {
+        const slots = 16;
+        const padded = history.slice(-slots);
+        while (padded.length < slots) {
+          padded.unshift(null);
+        }
+        el.historyChart.innerHTML = padded.map(item => {
+          if (!item) {
+            return `
+              <div class="flex flex-col items-center justify-end gap-1 h-full">
+                <div class="w-full h-20 flex items-end">
+                  <div class="w-full rounded-t-sm bg-[var(--card-border)] opacity-35" style="height: 6%;"></div>
+                </div>
+              </div>
+            `;
+          }
+          const color = item.pct <= settings.minLimit
+            ? 'var(--error)'
+            : item.charging
+              ? 'var(--primary)'
+              : item.pct > settings.maxLimit
+                ? 'var(--warning)'
+                : 'var(--success)';
+          return `
+            <div class="flex flex-col items-center justify-end gap-1 h-full" title="${item.label} — ${item.pct}% (${item.charging ? 'شحن' : 'تفريغ'})">
+              <div class="w-full h-20 flex items-end">
+                <div class="history-bar w-full rounded-t-md" style="height: ${Math.max(8, item.pct)}%; background-color: ${color};"></div>
+              </div>
+              <span class="text-[10px] tabular-nums text-[var(--muted-foreground)] hidden sm:block">${item.pct}%</span>
+            </div>
+          `;
+        }).join('');
+      }
+
       function addLog(message, type) {
         const now = new Date();
         const timeStr = now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-        logs.unshift({ time: timeStr, message, type: type || 'info' });
-        if (logs.length > 12) logs = logs.slice(0, 12);
+        const dateStr = now.toLocaleDateString('en-CA');
+        logs.unshift({ date: dateStr, time: timeStr, message, type: type || 'info' });
+        if (logs.length > 20) logs = logs.slice(0, 20);
         writeJSON(STORAGE_LOG, logs);
         renderLogs();
       }
 
       function renderLogs() {
+        el.exportCsvBtn.disabled = logs.length === 0;
         if (logs.length === 0) {
           el.eventLog.innerHTML = '<div class="py-4 text-center text-[var(--muted-foreground)]">لا توجد أحداث مسجلة بعد.</div>';
           return;
@@ -435,7 +539,6 @@
         el.batteryPercent.textContent = `${pct}%`;
         el.targetHint.textContent = `حد الإيقاف الذكي: ${settings.maxLimit}%`;
 
-        // Ring stroke & color
         const offset = RING_CIRC * (1 - pct / 100);
         el.batteryRing.style.strokeDashoffset = String(offset);
         let strokeColor = 'var(--success)';
@@ -445,7 +548,6 @@
         el.batteryRing.style.stroke = strokeColor;
         el.batteryRing.classList.toggle('ring-charging', state.charging);
 
-        // Charging label
         if (state.charging) {
           el.chargingText.textContent = 'جارٍ الشحن';
           el.chargingIcon.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="var(--primary)"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>';
@@ -456,6 +558,11 @@
             : Math.max(0, (100 - pct) * 65);
           el.detailTime.textContent = pct === 100 ? 'مكتمل' : formatSeconds(estSec);
           el.detailTimeSub.textContent = pct === 100 ? '100% مشحون' : 'للوصول إلى 100%';
+
+          // Estimated charging speed (tapering above 80% as Li-ion chargers do)
+          const watts = pct >= 95 ? 5 : pct >= 80 ? 10 : pct >= 50 ? 18 : 25;
+          el.detailSpeed.textContent = watts >= 18 ? 'شحن سريع' : 'شحن هادئ';
+          el.detailSpeedSub.textContent = `~${watts}W (تقديري)`;
         } else {
           el.chargingText.textContent = 'تفريغ';
           el.chargingIcon.innerHTML = '';
@@ -466,24 +573,31 @@
             : pct * 220;
           el.detailTime.textContent = formatSeconds(estSec);
           el.detailTimeSub.textContent = 'الاستخدام المتبقي';
+          el.detailSpeed.textContent = 'تفريغ';
+          el.detailSpeedSub.textContent = settings.ecoMode ? '~3W (توفير)' : '~6W (عادي)';
         }
 
-        // Health assessment
+        // Health badge & adaptive tip
         if (pct >= settings.minLimit && pct <= settings.maxLimit) {
-          el.detailHealth.textContent = 'نطاق مثالي';
-          el.detailHealth.className = 'text-base font-bold text-[var(--success)]';
-          el.detailHealthSub.textContent = `بين ${settings.minLimit}% و ${settings.maxLimit}%`;
+          el.detailHealthBadge.textContent = 'نطاق مثالي';
+          el.detailHealthBadge.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold tone-success-bg';
+          el.adaptiveTip.textContent = state.charging
+            ? `بطاريتك الآن في النطاق الآمن (${pct}%). سيُطلق التطبيق تنبيهاً تلقائياً عند الوصول إلى ${settings.maxLimit}%.`
+            : `أداء ممتاز! نسبة البطارية (${pct}%) تقع ضمن النطاق المثالي (${settings.minLimit}%–${settings.maxLimit}%) لإطالة عمرها.`;
         } else if (pct > settings.maxLimit) {
-          el.detailHealth.textContent = 'شحن مرتفع';
-          el.detailHealth.className = 'text-base font-bold text-[var(--warning)]';
-          el.detailHealthSub.textContent = 'يُنصح بفصل الشاحن';
+          el.detailHealthBadge.textContent = 'شحن مرتفع';
+          el.detailHealthBadge.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold tone-warning-bg';
+          el.adaptiveTip.textContent = state.charging
+            ? `ننصح بفصل الشاحن الآن (${pct}%) لأن إبقاء البطارية فوق ${settings.maxLimit}% يرفع الإجهاد الحراري ويُسرّع تآكل السعة.`
+            : `البطارية مشحونة بنسبة مرتفعة (${pct}%). يمكنك استخدام الجهاز بشكل طبيعي حتى تصل إلى النطاق الآمن.`;
         } else {
-          el.detailHealth.textContent = 'منخفضة';
-          el.detailHealth.className = 'text-base font-bold text-[var(--error)]';
-          el.detailHealthSub.textContent = 'اشحن الجهاز قريباً';
+          el.detailHealthBadge.textContent = 'منخفضة';
+          el.detailHealthBadge.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold tone-error-bg';
+          el.adaptiveTip.textContent = `نسبة البطارية منخفضة (${pct}%). وصّل الشاحن قريباً لتفادي إجهاد خلايا الليثيوم بالتفريغ العميق.`;
         }
 
-        // Realistic estimated voltage & temp
+        el.ecoTipsList.classList.toggle('hidden', !settings.ecoMode);
+
         const estVolt = (3.45 + (pct / 100) * 0.72 + (state.charging ? 0.09 : 0)).toFixed(2);
         const estTemp = Math.round(28 + (state.charging ? 5 : 1) + (pct > 85 ? 2 : 0));
         el.detailVoltTemp.textContent = `${estVolt}V • ${estTemp}°C`;
@@ -492,27 +606,25 @@
         if (settings.guardEnabled) {
           if (state.charging && pct >= settings.maxLimit) {
             const key = `max_${settings.maxLimit}`;
-            showAlert(
-              `تم الوصول إلى حد إيقاف الشحن (${pct}%)`,
-              `افصل الشاحن الآن لحماية عمر البطارية وتقليل الحرارة.`,
-              'warning'
-            );
+            const title = `تم الوصول إلى حد إيقاف الشحن (${pct}%)`;
+            const desc = 'افصل الشاحن الآن لحماية عمر البطارية وتقليل الحرارة.';
+            showAlert(title, desc, 'warning');
             if (lastAlertKey !== key) {
               lastAlertKey = key;
               addLog(`تنبيه إيقاف الشحن: وصلت البطارية إلى ${pct}% أثناء الشحن.`, 'warn');
               if (settings.soundEnabled) playAlertTone('max');
+              sendBrowserNotification(title, desc);
             }
           } else if (!state.charging && pct <= settings.minLimit) {
             const key = `min_${settings.minLimit}`;
-            showAlert(
-              `البطارية منخفضة (${pct}%)`,
-              `وصّل الشاحن الآن قبل انخفاض النسبة عن الحد الآمن.`,
-              'error'
-            );
+            const title = `البطارية منخفضة (${pct}%)`;
+            const desc = 'وصّل الشاحن الآن قبل انخفاض النسبة عن الحد الآمن.';
+            showAlert(title, desc, 'error');
             if (lastAlertKey !== key) {
               lastAlertKey = key;
               addLog(`تنبيه انخفاض البطارية: وصلت النسبة إلى ${pct}%.`, 'alert');
               if (settings.soundEnabled) playAlertTone('low');
+              sendBrowserNotification(title, desc);
             }
           } else {
             lastAlertKey = '';
@@ -522,22 +634,23 @@
           hideAlert();
         }
 
-        // Sync settings UI
         el.maxLimitSlider.value = String(settings.maxLimit);
         el.maxLimitVal.textContent = `${settings.maxLimit}%`;
         el.minLimitSlider.value = String(settings.minLimit);
         el.minLimitVal.textContent = `${settings.minLimit}%`;
         el.soundAlertToggle.checked = settings.soundEnabled;
         el.smartGuardToggle.checked = settings.guardEnabled;
+        el.ecoModeToggle.checked = settings.ecoMode;
         renderPresets();
 
-        // Sim controls sync
         el.simLevelSlider.value = String(pct);
         el.simLevelLabel.textContent = `${pct}%`;
         el.simChargeToggle.textContent = state.charging ? 'فصل الشاحن' : 'توصيل الشاحن';
         el.simChargeToggle.className = state.charging
           ? 'focus-ring flex-1 px-3 py-1.5 rounded-lg font-medium tone-warning-bg'
           : 'focus-ring flex-1 px-3 py-1.5 rounded-lg font-medium tone-success-bg';
+
+        recordHistory(pct, state.charging);
       }
 
       function setSourceBadge(isLive) {
@@ -578,7 +691,6 @@
             return;
           } catch (e) {}
         }
-        // Fallback simulation mode
         simMode = true;
         setSourceBadge(false);
         el.simControls.classList.remove('hidden');
@@ -587,7 +699,6 @@
         render();
       }
 
-      // Event wiring
       el.toggleSimBtn.addEventListener('click', () => {
         simMode = !simMode;
         if (!simMode && !batteryObj) {
@@ -643,6 +754,16 @@
       });
 
       el.soundTestBtn.addEventListener('click', () => playAlertTone('max'));
+      el.notifPermBtn.addEventListener('click', async () => {
+        if (!('Notification' in window)) return;
+        try {
+          await Notification.requestPermission();
+          updateNotifBtn();
+          if (Notification.permission === 'granted') {
+            addLog('تم تفعيل إشعارات المتصفح بنجاح.', 'ok');
+          }
+        } catch (e) {}
+      });
       el.dismissAlertBtn.addEventListener('click', hideAlert);
 
       document.querySelectorAll('.preset-btn').forEach(btn => {
@@ -681,13 +802,41 @@
         render();
       });
 
+      el.ecoModeToggle.addEventListener('change', () => {
+        settings.ecoMode = el.ecoModeToggle.checked;
+        writeJSON(STORAGE_SETTINGS, settings);
+        render();
+      });
+
+      el.clearHistoryBtn.addEventListener('click', () => {
+        history = [];
+        lastHistoryPct = -1;
+        writeJSON(STORAGE_HISTORY, history);
+        renderHistory();
+      });
+
+      el.exportCsvBtn.addEventListener('click', () => {
+        if (logs.length === 0) return;
+        const header = ['التاريخ', 'الوقت', 'الحدث', 'النوع'];
+        const rows = logs.map(l => [l.date || '', l.time, `"${String(l.message).replace(/"/g, '""')}"`, l.type].join(','));
+        const blob = new Blob(['\uFEFF' + [header.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'battery-guard-log.csv';
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+
       el.clearLogBtn.addEventListener('click', () => {
         logs = [];
         writeJSON(STORAGE_LOG, logs);
         renderLogs();
       });
 
+      updateNotifBtn();
       renderLogs();
+      renderHistory();
       render();
       initBattery();
     })();
