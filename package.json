@@ -1,0 +1,17 @@
+{
+  "name": "smart-battery-guard",
+  "version": "1.0.0",
+  "description": "حارس البطارية الذكي - تطبيق أندرويد لمراقبة البطارية وتنبيهات الشحن الذكي",
+  "private": true,
+  "scripts": {
+    "sync": "npx cap sync android",
+    "open": "npx cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.1.0",
+    "@capacitor/core": "^6.1.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.0"
+  }
+}

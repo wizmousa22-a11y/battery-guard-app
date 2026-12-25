@@ -1,0 +1,8 @@
+{
+  "appId": "com.smartbatteryguard.app",
+  "appName": "حارس البطارية الذكي",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
